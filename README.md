@@ -109,7 +109,7 @@ See the upstream [exporter/importer documentation][paperless-backup].
 - 1 \* APC BE700G-FR Onduleur BACK-UPS ES 700VA / 405 W
 - 1 \* TP-Link Deco BE85
 - 1 \* Module mini-GBiC SFP Multimode-Monomode/0.55-10km
-- 1 \* Netgate 4100 MAX
+- 1 \* Netgate 6100
 - 1 \* Netgear GS308P-100PES Switch Gigabit Ethernet 8 Ports with 4 Ports PoE
 - 1 \* Netgear EAX15
 - 1 \* Synology DiskStation DS720+
@@ -118,57 +118,56 @@ See the upstream [exporter/importer documentation][paperless-backup].
 ## Network Topology
 
 ```
-                            ┌─────────────────┐
-                            │   Fiber Optic   │
-                            │     (ISP)       │
-                            └────────┬────────┘
-                                     │
-                            ┌────────▼────────┐
-                            │      ONT        │
-                            │ (Fiber → ETH)   │
-                            └────────┬────────┘
-                                     │
-                            ┌────────▼────────┐
-                  ┌─────────┤  Netgate 4100   │
-                  │         │   (pfSense)     │
-                  │         └─────────────────┘
-                  │                │
-      ┌───────────┼────────────────┼──────────────┐
-      │           │                │              │
-  ┌───▼────┐  ┌───▼────┐      ┌───▼────┐    ┌───▼────┐
-  │  WAN1  │  │  WAN2  │      │  LAN1  │    │  LAN2  │
-  │ (ONT)  │  │ (Backup)│      │        │    │        │
-  └────────┘  └───┬────┘      └───┬────┘    └───┬────┘
-                  │                │              │
-            ┌─────▼─────┐    ┌─────▼─────┐  ┌─────▼─────┐
-            │LTE Router │    │  Netgear  │  │  TP-Link  │
-            │   (4G)    │    │  GS308P   │  │ Deco BE85 │
-            │  Backup   │    │  Switch   │  │WiFi Mesh  │
-            └───────────┘    └─────┬─────┘  │   Main    │
-                                   │        └───────────┘
+                       ┌───────────────────────┐
+                       │  Bouygues Fiber (ISP) │
+                       └───────────┬───────────┘
                                    │
-                        ┌──────────┼──────────┐
-                        │          │          │
-                    ┌───▼───┐  ┌───▼───┐  ┌──▼──────┐
-                    │Port 1 │  │Port 2 │  │ Port 3  │
-                    │Synology│ │Synology│ │Philips  │
-                    │DS720+ │  │DS720+ │  │  Hue    │
-                    │  NAS  │  │  NAS  │  │ Bridge  │
-                    └───────┘  └───────┘  └─────────┘
+                       ┌───────────▼───────────┐
+                       │  Bbox Wi-Fi 6/6E/7    │
+                       │  (temp: IPv4 DMZ +    │
+                       │   IPv6 DHCPv6-PD)     │
+                       │  → target: ext. ONT   │
+                       └───────────┬───────────┘
+                                   │
+                       ┌───────────▼───────────┐
+                       │     Netgate 6100      │
+                       │    (pfSense Plus)     │
+                       └───────────┬───────────┘
+                                   │
+             ┌─────────────────────┼─────────────────────┐
+             │                     │                     │
+       ┌─────▼─────┐         ┌─────▼─────┐         ┌─────▼─────┐
+       │   WAN1    │         │   WAN2    │         │   LAN1    │
+       │(Bbox/ONT) │         │ (Backup)  │         │           │
+       └───────────┘         └─────┬─────┘         └─────┬─────┘
+                                   │                     │
+                             ┌─────▼─────┐         ┌─────▼─────┐
+                             │LTE Router │         │  Netgear  │
+                             │   (4G)    │         │  GS308P   │
+                             │  Backup   │         │  Switch   │
+                             └───────────┘         └─────┬─────┘
+                                                         │
+                                  ┌──────────────────────┼──────────────────────┐
+                                  │                      │                      │
+                            ┌─────▼─────┐          ┌─────▼─────┐          ┌─────▼─────┐
+                            │ Ports 1-2 │          │  Port 3   │          │  Uplink   │
+                            │ Synology  │          │  Philips  │          │  TP-Link  │
+                            │  DS720+   │          │    Hue    │          │ Deco BE85 │
+                            │  NAS LAG  │          │  Bridge   │          │ (AP Mode) │
+                            └───────────┘          └───────────┘          └───────────┘
 ```
 
 ### Network Components
 
-- **ONT (Optical Network Terminal)**: Converts fiber optic to Ethernet connection
-- **Netgate 4100 MAX** (pfSense router):
-  - **WAN1**: Primary internet connection via ONT
+- **Bouygues Bbox Wi-Fi 6 / 6E / 7 (Temporary)** → **External ONT (Target)**: Terminates Bouygues fiber optic connection; temporarily provides IPv4 DMZ + IPv6 DHCPv6-PD to pfSense until replaced by an external ONT
+- **Netgate 6100** (pfSense Plus router):
+  - **WAN1**: Primary internet connection (temporarily behind Bbox, future direct external ONT)
   - **WAN2**: Backup internet connection via LTE router (4G)
-  - **LAN1**: Connected to Netgear switch for wired devices
-  - **LAN2**: Connected to TP-Link Deco BE85 WiFi mesh system
+  - **LAN1**: Single internal network (`10.92.64.0/22` + tracked IPv6 `/64`) connected to Netgear switch
 - **Netgear GS308P-100PES Switch**: 8-port Gigabit PoE switch
   - Ports 1-2: Synology DS720+ NAS (link aggregation for increased bandwidth and redundancy)
   - Port 3: Philips Hue bridge
-- **TP-Link Deco BE85**: Main WiFi mesh access point
+  - TP-Link Deco BE85: Main WiFi mesh access point (AP mode)
 
 ## Network
 
@@ -207,52 +206,79 @@ See the upstream [exporter/importer documentation][paperless-backup].
   10.92.67.0/24 Guest ?
 ```
 
-## Replace your Livebox 4 by a Pfsense Router
+## Bouygues Telecom Fiber with pfSense
 
-### Internet
+### Temporary Setup (Behind Bbox Wi-Fi 6 / 6E / 7)
 
-- Add VLAN 832 on WAN interface: go to Interfaces -> Assignements -> VLANs
-  - Parent Interface: your WAN interface
-  - VLAN Tag: 832
-  - VLAN Priority: 0
-  - Description: "Orange Internet"
-- Edit WAN interface and setup the DHCP:
-  - IPv4 Configuration Type: DHCP
-  - DHCP client Configuration:
-    - Send options: `dhcp-class-identifier "sagem",user-class "+FSVDSL_livebox.Internet.softathome.Livebox3",option-90 $thescriptoutput`
-    - Request options: `subnet-mask,broadcast-address,dhcp-lease-time,dhcp-renewal-time,dhcp-rebinding-time,domain-search,routers,domain-name-servers,option-90`
-  - DHCP6 client Configuration:
-    - DHCPv6 Prefix Delegation size: none
-    - Send options: `ia-pd 0, raw-option 15 00:2b:46:53:56:44:53:4c:5f:6c:69:76:65:62:6f:78:2e:49:6e:74:65:72:6e:65:74:2e:73:6f:66:74:61:74:68:6f:6d:65:2e:6c:69:76:65:62:6f:78:33,raw-option 16 00:00:04:0e:00:05:73:61:67:65:6d,raw-option 6 00:0b:00:11:00:17:00:18,raw-option 11 $thescriptoutput`
-    - Prefix interface statement: 0
-    - sla-len: 8
-    - Prefix Interface: LAN
-- Add IPV6 Gateway
+Until an external ONT is installed, the Bbox (`192.168.1.254`) terminates the fiber and forwards IPv4 via DMZ (`192.168.1.1`) while delegating an IPv6 `/64` prefix to pfSense via DHCPv6-PD.
 
-This helper script help you to generate `Send options` section:
+#### 1. Bbox Configuration (`http://mabbox.bytel.fr` or `http://192.168.1.254`)
 
-```bash
-#!/usr/bin/env bash
+- Confirm IPv6 is active on the Bbox dashboard (Bouygues typically assigns a `/60` or `/56`; the Bbox delegates up to three `/64` slots to downstream routers).
+- **IPv4 DMZ**: Assign pfSense `WAN1` (`192.168.1.1`) to the Bbox DMZ with the IPv4 firewall disabled.
+- **DHCPv6 Server & Prefix Delegation**: Go to **Réglages avancés** → **DHCP • IPv6**:
+  - Enable **Annonce du serveur DHCPv6** (**ON** — required so the Bbox DHCPv6 server delegates a `/64` to pfSense `WAN1`).
+  - Under **Délégation de préfixe IPv6**, enable **`Auto`** mode (or add a static delegation entry binding prefix slot **`1`** to pfSense's `WAN1` MAC / `192.168.1.1` if return routing fails).
+- **IPv6 Firewall**: Go to **Réglages avancés** → **Pare-feu IPv6** and set the security level to **`Faible`** (DMZ is IPv4-only; pfSense acts as the stateful IPv6 firewall).
 
-login='fti/*******'
-pass='*********'
+#### 2. pfSense Configuration (Netgate 6100)
 
-tohex() {
-  for h in $(echo $1 | sed "s/\(.\)/\1 /g"); do
-    printf %02x \'$h
-  done
-}
+- **Global settings (`System > Advanced > Networking`)**:
+  - Check **Allow IPv6**.
+  - Use a clean standard **DHCP6 DUID** (default `DUID-LLT` or `DUID-LL`).
+  - Check **Do not allow PD/Address release** to keep the delegated `/64` stable across reloads and avoid exhausting the Bbox's 3-slot lease pool.
+- **WAN1 (`Interfaces > WAN1`)**:
+  - Assigned directly to the untagged physical interface connected to the Bbox.
+  - **IPv4 Configuration Type**: `DHCP` (no custom options).
+  - **Reserved Networks**: Uncheck **Block private networks and loopback addresses** (`192.168.1.1` is RFC 1918).
+  - **IPv6 Configuration Type**: `DHCP6` (**Basic** mode).
+  - **DHCPv6 Prefix Delegation size**: `64`.
+  - Check **Send IPv6 prefix hint**.
+  - Check **Request only an IPv6 prefix** (`IA_PD` only — avoids `NoAddrsAvail` rejections on `IA_NA`).
+  - Leave **Do not wait for a RA** unchecked (check only if `dhcp6c` stalls waiting for a Bbox RA).
+- **Routing (`System > Routing > Gateways`)**:
+  - Pin **Default gateway IPv6** explicitly to **`WAN1_DHCP6`** (prevents dual-WAN `WAN2` LTE ambiguity).
+- **LAN1 (`Interfaces > LAN1`)**:
+  - **IPv6 Configuration Type**: `Track Interface`.
+  - **IPv6 Interface**: `WAN1`.
+  - **IPv6 Prefix ID**: `0` *(after saving `LAN1`, re-save and apply **`WAN1`** so pfSense writes `prefix-interface` into `/var/etc/dhcp6c_wan.conf`)*.
+- **Router Advertisement (`Services > Router Advertisement > LAN1`)**:
+  - **Router Mode**: `Unmanaged` (SLAAC).
+  - Check **Provide DNS Configuration via the RA Daemon** and leave DNS servers blank so `radvd` advertises pfSense's `LAN1` IPv6 address (Unbound) via RDNSS and `bds.home.arpa` via DNSSL.
+- **Firewall (`Firewall > Rules`)**:
+  - **`LAN1`**: Ensure a dedicated `IPv6 *` allow-any rule is enabled (`Source = LAN1 subnets`, `Destination = Any`, `Gateway = Default` — keep it separate from any IPv4-only failover gateway group rule).
+  - **`WAN1`**: Keep default deny-inbound active (pfSense automatically passes link-local DHCPv6 UDP `546`/`547` and required ICMPv6 Neighbor Discovery).
 
-addsep() {
-  echo $(echo $1 | sed "s/\(.\)\(.\)/:\1\2/g")
-}
+#### Troubleshooting Notes (Bbox)
 
-r=$(dd if=/dev/urandom bs=1k count=1 2>&1 | md5sum | cut -c1-16)
-id=${r:0:1}
-h=3C12$(tohex ${r})0313$(tohex ${id})$(echo -n ${id}${pass}${r} | md5sum | cut -c1-32)
+- **`LAN1` has no global IPv6 address & `radvd` is not listed in `Status > Services`**: Inspect `/var/etc/dhcp6c_wan.conf`; if `prefix-interface` is missing inside `id-assoc pd 0`, confirm `LAN1` `IPv6 Prefix ID` is `0`, save `LAN1`, then re-save/apply `WAN1`.
+- **`NoAddrsAvail` in `dhcp6c` logs**: Ensure **Request only an IPv6 prefix** is checked on `WAN1`.
+- **`NoPrefixAvail` in `dhcp6c` logs**: The Bbox's 3-slot `/64` delegation pool is full from repeated retries/DUID changes — reboot the Bbox.
+- **LAN1 gets a global IPv6 address, pings leave `WAN1`, but no replies return**: Confirm Bbox **Pare-feu IPv6** is `Faible`, then reboot the Bbox or bind prefix slot `1` statically to pfSense in the Bbox UI so the Bbox installs the return route to pfSense's `fe80::` link-local address.
 
-echo 00:00:00:00:00:00:00:00:00:00:00:1A:09:00:00:05:58:01:03:41:01:0D$(addsep $(tohex ${login})${h})
-```
+### Future Migration (Direct External ONT — Decommissioning the Bbox)
+
+#### 1. Obtaining an External ONT from Bouygues
+
+- Request an external ONT via **Bouygues support chat** (client portal / app).
+- The optical SFP transceiver inside a Bbox Wi-Fi 6 / 6E / 7 is passive and cannot be moved into pfSense.
+- Match the ONT to your line technology: **XGS-PON / Débit+** uses the 10G **Nokia XS-010X-Q** ONT; **GPON** lines use a GPON ONT.
+
+#### 2. pfSense Cutover Settings (`WAN1`)
+
+- **VLAN (`Interfaces > Assignments > VLANs`)**:
+  - Parent Interface: physical `WAN1` NIC.
+  - **VLAN Tag**: `100` (Description: `Bouygues Internet`).
+  - **VLAN Priority (CoS)**: `0` (set to `6` for DHCP if required by your local NRO).
+- **Interface Assignment (`Interfaces > WAN1`)**:
+  - Reassign `WAN1` to the `VLAN 100` interface.
+  - **MAC Address**: Clone the physical **Bbox MAC address** (printed on the Bbox label).
+  - **Reserved Networks**: Re-check **Block private networks and loopback addresses**.
+  - **IPv4 Configuration Type**: `DHCP` → Advanced **Send options**: `dhcp-class-identifier "BYGTELIAD"` (DHCP Option 60).
+  - **IPv6 Configuration Type**: `DHCP6` → **DHCPv6 Prefix Delegation size**: `60` (or `56` depending on line), check **Send IPv6 prefix hint** and **Request only an IPv6 prefix**.
+- **DUID (`System > Advanced > Networking`)**:
+  - Set **DHCP6 DUID** to **`DUID-LL`** using the **Bbox MAC address**.
+- **`LAN1` & Router Advertisements**: No changes required (`Track Interface` → `WAN1`, Prefix ID `0` continues working automatically, and additional VLANs can track Prefix IDs `1`–`F` once receiving `/60` or `/56`).
 
 ## Flash Netgate
 
