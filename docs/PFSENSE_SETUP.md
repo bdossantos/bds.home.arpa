@@ -83,7 +83,7 @@ Public-safe documentation of the **Netgate 6100** (`pfSense Plus`) router config
   - **Router Mode**: `Unmanaged` (SLAAC).
   - **Provide DNS Configuration via RA Daemon**: Enabled (leaves DNS servers blank so `radvd` advertises `LAN1`'s tracked global IPv6 address via RDNSS and `bds.home.arpa` via DNSSL).
 
-See [README.md](../README.md#bouygues-telecom-fiber-with-pfsense) for Bouygues Bbox and future external ONT (VLAN 100) cutover steps.
+See [BOUYGUES_FIBER_PFSENSE.md](BOUYGUES_FIBER_PFSENSE.md) for Bouygues Bbox and future external ONT (VLAN 100) cutover steps.
 
 ---
 
@@ -228,3 +228,15 @@ dig +time=2 @2606:4700:4700::1111 google.com
 - **IPv6 score**: Confirm `10/10` on `https://test-ipv6.com`.
 - **Internal services**: Confirm HAProxy (`*.<domain>`), Prometheus scrape target (`router.bds.home.arpa:9100` `UP`), Home Assistant local control (Hue, smart plugs, cameras), and WireGuard over cellular (matching `VPN` rules in `Status > System Logs > Firewall`).
 - **Backups**: Always export a full `Diagnostics > Backup & Restore` XML archive to encrypted offline storage before upgrades or rule changes, and never keep unencrypted config backups inside a Git working tree.
+
+### Flashing Netgate 6100 (USB Serial Memstick on macOS)
+
+Verify the target USB device identifier with `diskutil list` before writing (replace `/dev/rdisk4` and the image path as needed):
+
+```sh
+sudo diskutil unmountDisk /dev/rdisk4
+sudo dd if=/path/to/pfSense-plus-memstick-serial-23.05.1-RELEASE-amd64.img of=/dev/rdisk4 bs=4m status=progress
+sudo diskutil eject /dev/rdisk4
+```
+
+Default serial console login after flashing: `admin`.

@@ -1,122 +1,51 @@
 # bds.home.arpa
 
-![CI](https://github.com/bdossantos/bds.home.arpa/workflows/CI/badge.svg?branch=master)
+[![CI](https://github.com/bdossantos/bds.home.arpa/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/bdossantos/bds.home.arpa/actions/workflows/ci.yml)
+[![CD](https://github.com/bdossantos/bds.home.arpa/actions/workflows/cd.yml/badge.svg?branch=master)](https://github.com/bdossantos/bds.home.arpa/actions/workflows/cd.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENCE)
 
-🏡 The source code and issue tracker of my house (powered by [@home-assistant](https://www.home-assistant.io/))
+🏡 Infrastructure-as-code, self-hosted services, and smart home configuration for my house — powered by [Home Assistant](https://www.home-assistant.io/), Docker Compose, and pfSense Plus.
 
-## ✨ Recent Updates
+## Table of Contents
 
-### Modern UI/UX Improvements
+- [Self-Hosted Services](#self-hosted-services)
+- [Home Assistant](#home-assistant)
+- [Network Topology](#network-topology)
+- [Hardware & Network Devices](#hardware--network-devices)
+- [Network Address Plan](#network-address-plan)
+- [Deployment](#deployment)
+- [Development & CI/CD](#development--cicd)
+- [Repository Structure](#repository-structure)
+- [Documentation](#documentation)
+- [License](#license)
 
-- **🎨 Modern Lovelace Dashboard**: Upgraded from legacy groups to modern card-based interface
-- **🎭 Custom Themes**: Added light and dark theme variants with consistent Material Design
-- **📱 Mobile Optimized**: Responsive layouts for all screen sizes
-- **🏠 Room-Based Navigation**: Intuitive organization by living spaces
-- **⚡ Quick Actions**: One-touch access to common scenes and controls
-- **📊 Enhanced Monitoring**: Better visualization of sensors and system status
+## Self-Hosted Services
 
-See the [UI Improvements Documentation](docs/UI_IMPROVEMENTS.md) for detailed information.
+All containerized workloads run on a **Synology DiskStation DS720+** (`nas.bds.home.arpa` / `10.92.64.3`) via [`docker-compose.yml`](docker-compose.yml). Internal HTTPS access is served by **pfSense HAProxy** (`10.92.64.254:443`) using automated Let's Encrypt wildcard certificates (DNS-01 validation — no WAN HTTP/HTTPS ports are exposed).
 
-## Installation
+| Service | Purpose | Port(s) | Docker Network | Notes |
+| --- | --- | --- | --- | --- |
+| **Home Assistant** | Smart home automation, Lovelace UI & HomeKit bridge | `8123/tcp`, `21063/tcp`, `5353/udp` | `host` | Custom multi-stage image ([`Dockerfile`](Dockerfile)), `TZ=Europe/Paris` |
+| **Prometheus** | Metrics collection & TSDB | `9090/tcp` | `monitoring` (`172.11.0.0/16`) | 360-day retention; scrapes NAS & pfSense ([`prometheus.yml`](etc/prometheus/prometheus.yml)) |
+| **Node Exporter** | Synology NAS host metrics | `9100/tcp` | `monitoring` | Paired with `node_exporter` on `router.bds.home.arpa` |
+| **Grafana** | Observability dashboards | `3000/tcp` | `monitoring` | Installs Strava datasource & Worldmap plugins |
+| **Paperless-ngx** | Document management & OCR | `8000/tcp` | `paperless` (`172.12.0.0/16`) | SQLite (WAL mode) + Redis (`paperless-broker`), Gotenberg (`:3001`), Tika (`:9998`) |
+| **Anki** | Self-hosted Anki sync server | `8081/tcp` | `anki` (`172.13.0.0/16`) | Custom image (`bdossantos/anki`) |
+| **Radicale** | CalDAV & CardDAV server | `5232/tcp` | `radicale` (`172.14.0.0/16`) | Custom image (`bdossantos/radicale`) |
 
-```
-git clone https://github.com/bdossantos/bds.home.arpa ~/Code/bds.home.arpa
-~/Code/bds.home.arpa/scripts/deploy
-```
+> Every image in [`docker-compose.yml`](docker-compose.yml) is pinned by both version tag and SHA-256 digest, with `restart: always` and isolated bridge subnets (`172.10.0.0/16`–`172.14.0.0/16`).
 
-## Paperless-ngx: PostgreSQL to SQLite
+## Home Assistant
 
-Paperless uses SQLite at `/app/data/db.sqlite3`, persisted on the host as
-`/volume1/docker_datas/paperless/data/db.sqlite3`. Keep this directory on
-local storage (not NFS/SMB) so SQLite locking works correctly.
+Configuration lives under [`homeassistant/`](homeassistant/) and runs on a custom hardened Python 3.14 Debian Trixie image defined in [`Dockerfile`](Dockerfile).
 
-**Changing the Compose configuration does not migrate existing data.**
-Complete the export below with the old PostgreSQL configuration before
-deploying this change. Do not upgrade the Paperless image during migration.
-Use the same Compose project name throughout.
-
-1. Pause uploads and consumption, let pending tasks finish, and record
-   document/user counts for comparison. Save the old Compose configuration
-   and `/volume1/docker_datas/paperless/.env` securely for rollback. Stop
-   Paperless, leaving PostgreSQL running, then export to a new directory:
-
-   ```sh
-   docker compose stop paperless-ngx
-   docker compose run --rm --no-deps paperless-ngx \
-     python3 /app/manage.py document_exporter /app/export/postgres-to-sqlite
-   docker compose stop paperless-db
-   ```
-
-   Do not continue if the export fails. Verify the export contains the
-   manifest and document files, and copy it to a separate backup location.
-   The export contains sensitive documents and user data; restrict access.
-
-2. With both services stopped, back up
-   `/volume1/docker_datas/paperless-db/14/data` and the Paperless data and
-   media directories. Keep the PostgreSQL data untouched for rollback.
-   Move `/volume1/docker_datas/paperless/data` and
-   `/volume1/docker_datas/paperless/media` to secure backup locations, then
-   recreate both as empty directories writable by UID/GID `65534:65534`
-   (the custom image's runtime user). Keep the export directory mounted.
-   A full import requires an empty database and empty media directories.
-
-3. Deploy the new Compose configuration. Remove obsolete `PAPERLESS_DBHOST`,
-   `PAPERLESS_DBPORT`, `PAPERLESS_DBNAME`, `PAPERLESS_DBUSER`,
-   `PAPERLESS_DBPASS`, and `POSTGRES_*` entries from
-   `/volume1/docker_datas/paperless/.env`; retain other settings and secrets.
-   Remove any `PAPERLESS_DATA_DIR` override so the database stays in the
-   mounted `/app/data` directory. Do not start the webserver yet.
-
-4. Import offline. The image entrypoint initializes the SQLite schema
-   before running the importer, without starting workers or the webserver:
-
-   ```sh
-   docker compose run --rm --no-deps paperless-ngx \
-     python3 /app/manage.py document_importer /app/export/postgres-to-sqlite
-   docker compose run --rm --no-deps paperless-ngx \
-     python3 /app/manage.py document_index reindex
-   ```
-
-   If import fails, keep Paperless stopped and preserve the export/backups.
-   Before retrying, recreate empty data and media directories again; do not
-   import over a partially restored database.
-
-5. After a successful import, start Paperless and its dependencies:
-
-   ```sh
-   docker compose up -d paperless-ngx
-   ```
-
-   Verify login, document/user counts, tags, permissions, search, downloads,
-   and a test upload. Confirm the host `data/db.sqlite3` exists and back it
-   up together with media while Paperless is stopped. API tokens are not
-   exported; regenerate them and update clients. Resume consumption only
-   after verification.
-
-For rollback, stop Paperless, preserve the SQLite data/media separately,
-restore the old data/media directories, Compose configuration, and `.env`,
-then start the old PostgreSQL and Paperless services. Changes made after
-cutover will not exist in PostgreSQL. Retain the old database and backups
-until the SQLite deployment has been verified; only then remove the stopped
-`paperless-db` container. Do not delete its host data during cutover.
-
-See the upstream [exporter/importer documentation][paperless-backup].
-
-[paperless-backup]: https://docs.paperless-ngx.com/administration/#backup
-
-## Hardware and network devices
-
-- 1 \* APC BE700G-FR Onduleur BACK-UPS ES 700VA / 405 W
-- 1 \* TP-Link Deco BE85
-- 1 \* TP-Link Deco BE65
-- 1 \* Module mini-GBiC SFP Multimode-Monomode/0.55-10km
-- 1 \* Netgate 6100
-- 1 \* Netgear LM1200 (4G LTE Backup Modem)
-- 1 \* Netgear GS308P-100PES Switch Gigabit Ethernet 8 Ports with 4 Ports PoE
-- 1 \* Netgear EAX15
-- 1 \* Philips Hue Bridge v2 (Wi-Fi)
-- 1 \* Synology DiskStation DS720+
-- 1 \* TP-Link MC220L RJ45 Gigabit Converter
+- **Modern Lovelace Dashboard**: YAML-mode card-based UI ([`ui-lovelace.yaml`](homeassistant/ui-lovelace.yaml)) organized into 7 mobile-friendly views (*Home*, *Living Room*, *Kitchen*, *Bedroom*, *Hall & Spaces*, *Utilities*, *Scenes & Automation*) with custom light and dark Material Design themes (`modern-home` / `modern-home-dark`). See [Quick Start Guide](docs/QUICK_START.md) and [UI/UX Documentation](docs/UI_IMPROVEMENTS.md).
+- **Apple HomeKit Bridge**: Exposes curated lights, switches, motion/temperature/illuminance sensors, living room TV, security camera (H.264 stream copy with audio), people, and 7 scenes (`Good Morning`, `Good Night`, `Movie Time`, `Candle Light`, `Welcome Home`, `Energy Save`, `All Off`) on port `21063`, discoverable over WireGuard via pfSense `mDNS Bridge`. See [HomeKit Setup](docs/HOMEKIT_SETUP.md).
+- **Automations** ([`homeassistant/automation/`](homeassistant/automation/)):
+  - **Presence & Modes**: Multi-state presence tracking (`Home`, `Just Arrived`, `Just Left`, `Away`, `Extended Away`), automatic vacation mode after 24h away, guest mode, and presence simulation.
+  - **Lighting & Routines**: Sun/ambient-light driven lighting, arrival lights, weekday morning routine, and automatic shutdown of lights and media players when everyone leaves.
+  - **Energy & Power**: Off-peak hot water cylinder schedule (`22:30–06:30`), APC BE700G UPS status/outage notifications, and Prometheus export for temperature, luminance, and UPS sensors.
+  - **Security**: Automatic camera recording toggled by occupancy (with periodic mismatch safeguards), intrusion detection alerts, and iCloud location refresh on hallway motion.
 
 ## Network Topology
 
@@ -170,137 +99,144 @@ See the upstream [exporter/importer documentation][paperless-backup].
 
 ### Network Components
 
-- **Bouygues Bbox Wi-Fi 6 / 6E / 7 (Temporary)** → **External ONT (Target)**: Terminates Bouygues fiber optic connection; temporarily provides IPv4 DMZ + IPv6 DHCPv6-PD to pfSense until replaced by an external ONT
-- **Netgate 6100** (pfSense Plus router — see [docs/PFSENSE_SETUP.md](docs/PFSENSE_SETUP.md) for full firewall, DNS, VPN, and HAProxy architecture):
-  - **WAN1**: Primary internet connection (temporarily behind Bbox, future direct external ONT)
-  - **WAN2**: Automatic 4G LTE failover via **Netgear LM1200**
-  - **LAN1**: Single internal network (`10.92.64.0/22` + tracked IPv6 `/64`) connected to Netgear switch
+- **Bouygues Bbox Wi-Fi 6 / 6E / 7 (Temporary)** → **External ONT (Target)**: Terminates the Bouygues fiber connection; temporarily provides IPv4 DMZ + IPv6 DHCPv6-PD to pfSense until replaced by a direct external ONT on VLAN 100. See [Bouygues Fiber with pfSense](docs/BOUYGUES_FIBER_PFSENSE.md).
+- **Netgate 6100** (`pfSense Plus` — see [pfSense Plus Setup & Hardening](docs/PFSENSE_SETUP.md) for full firewall, Kea/Unbound/pfBlockerNG, WireGuard VPN, and HAProxy architecture):
+  - **WAN1**: Primary Bouygues FTTH uplink (`Tier 1`, dual-stack IPv4 + IPv6 `IA_PD`).
+  - **WAN2**: Automatic 4G LTE failover (`Tier 5`) via **Netgear LM1200**.
+  - **LAN1**: Internal dual-stack network (`10.92.64.0/22` + tracked IPv6 `/64`) connected to the Netgear switch.
+  - **VPN**: WireGuard remote access (`tun_wg0`, `10.92.68.1/24`) with mDNS bridging to `LAN1`.
 - **Netgear LM1200** (4G LTE Backup Modem):
-  - CAT 4 LTE (up to 150 Mbps down / 50 Mbps up), Nano-SIM slot, 2 × Gigabit Ethernet ports, 2 × TS-9 external antenna connectors, USB-C power
-  - Management UI at `http://192.168.5.1` (`lte.bds.home.arpa`)
-  - Connected to pfSense `WAN2` (`DHCP`, `Block bogons` enabled) as **Tier 5** failover in Gateway Group `WAN` (behind `WAN1` FTTH **Tier 1**, trigger `Member Down`, failover state killing enabled)
-  - Supports **Router Mode** (default, keeps `192.168.5.1` reachable with `Block private networks` unchecked on `WAN2`) or **Bridge Mode** (IP passthrough eliminating double-NAT; requires a `192.168.5.x` Virtual IP Alias on `WAN2` if you still want WebUI access)
-- **Netgear GS308P-100PES Switch**: 8-port Gigabit PoE switch
-  - Ports 1-2: Synology DS720+ NAS (link aggregation for increased bandwidth and redundancy)
-  - Uplink: TP-Link Deco BE85 main Wi-Fi mesh node (AP mode)
-- **TP-Link Deco BE85 + Deco BE65**: Wi-Fi 7 mesh system operating in AP mode (`BE85` as wired main node, `BE65` as satellite mesh node), serving wireless clients including the **Philips Hue Bridge v2** (connected over Wi-Fi rather than Ethernet)
+  - CAT 4 LTE (up to 150 Mbps down / 50 Mbps up), Nano-SIM slot, 2 × Gigabit Ethernet ports, 2 × TS-9 external antenna connectors, USB-C power.
+  - Management UI at `http://192.168.5.1` (`lte.bds.home.arpa`).
+  - Connected to pfSense `WAN2` (`DHCP`, `Block bogons` enabled) as **Tier 5** failover in Gateway Group `WAN` (behind `WAN1` FTTH **Tier 1**, trigger `Member Down`, failover state killing enabled).
+  - Supports **Router Mode** (default, keeps `192.168.5.1` reachable with `Block private networks` unchecked on `WAN2`) or **Bridge Mode** (IP passthrough eliminating double-NAT; requires a `192.168.5.x` Virtual IP Alias on `WAN2` for WebUI access).
+- **Netgear GS308P-100PES Switch**: 8-port Gigabit PoE switch.
+  - Ports 1–2: Synology DS720+ NAS (link aggregation for increased bandwidth and redundancy).
+  - Uplink: TP-Link Deco BE85 main Wi-Fi mesh node (AP mode).
+- **TP-Link Deco BE85 + Deco BE65**: Wi-Fi 7 mesh system operating in AP mode (`BE85` as wired main node, `BE65` as satellite mesh node), serving wireless clients including the **Philips Hue Bridge v2** (connected over Wi-Fi rather than Ethernet).
 
-## Network
+## Hardware & Network Devices
 
-```
-# $ ipcalc 10.92.64.0/22
-# Address:   10.92.64.0           00001010.01011100.010000 00.00000000
-# Netmask:   255.255.252.0 = 22   11111111.11111111.111111 00.00000000
-# Wildcard:  0.0.3.255            00000000.00000000.000000 11.11111111
-# =>
-# Network:   10.92.64.0/22        00001010.01011100.010000 00.00000000
-# HostMin:   10.92.64.1           00001010.01011100.010000 00.00000001
-# HostMax:   10.92.67.254         00001010.01011100.010000 11.11111110
-# Broadcast: 10.92.67.255         00001010.01011100.010000 11.11111111
-# Hosts/Net: 1022                  Class A, Private Internet
+| Category | Qty | Model / Description |
+| --- | --- | --- |
+| **Router / Firewall** | 1 | Netgate 6100 (pfSense Plus) |
+| **4G LTE Backup Modem** | 1 | Netgear LM1200 |
+| **Switch** | 1 | Netgear GS308P-100PES (8-port Gigabit Ethernet, 4 PoE ports) |
+| **Wi-Fi Mesh (AP Mode)** | 1 | TP-Link Deco BE85 (main wired node) |
+| **Wi-Fi Mesh (Satellite)** | 1 | TP-Link Deco BE65 (mesh satellite) |
+| **Wi-Fi Extender** | 1 | Netgear EAX15 |
+| **Fiber / Media** | 1 | TP-Link MC220L RJ45 Gigabit Media Converter |
+| **Fiber / Media** | 1 | Mini-GBiC SFP Transceiver (Multimode/Monomode, 0.55–10 km) |
+| **NAS / Docker Host** | 1 | Synology DiskStation DS720+ |
+| **Smart Home Bridge** | 1 | Philips Hue Bridge v2 (Wi-Fi) |
+| **UPS** | 1 | APC BE700G-FR Back-UPS ES 700VA / 405W |
 
-10.92.64.0/22 bds.home.arpa
-  10.92.64.0/24 infrastructure
-    10.92.64.1 router.bds.home.arpa
-    10.92.64.2 wifi.bds.home.arpa
-    10.92.64.3 nas.bds.home.arpa
-    10.92.64.5 wifi-ext.bds.home.arpa
-    10.92.64.6 wifi-ext.bds.home.arpa
-    10.92.64.7 wifi-ext.bds.home.arpa
-  10.92.65.0/24 humans
-    10.92.65.1 troubleshootinator.bds.home.arpa
-    10.92.65.2 smartphone.bds.home.arpa
-  10.92.66.0/24 IOT
-    10.92.66.1 hue.bds.home.arpa
-    10.92.66.2 phantomii-livingroom.bds.home.arpa
-    10.92.66.4 smartplug-kitchen.bds.home.arpa
-    10.92.66.5 hot-water-cylinder.bds.home.arpa
-    10.92.66.6 nest-protect.bds.home.arpa
-    10.92.66.7 tv.bds.home.arpa
-    10.92.66.8 dyson-pure-hot-cool01.bds.home.arpa
-    10.92.66.9 apple-tv.bds.home.arpa
-  10.92.67.0/24 Guest ?
-```
+## Network Address Plan
 
-## Bouygues Telecom Fiber with pfSense
-
-### Temporary Setup (Behind Bbox Wi-Fi 6 / 6E / 7)
-
-Until an external ONT is installed, the Bbox (`192.168.1.254`) terminates the fiber and forwards IPv4 via DMZ (`192.168.1.1`) while delegating an IPv6 `/64` prefix to pfSense via DHCPv6-PD.
-
-#### 1. Bbox Configuration (`http://mabbox.bytel.fr` or `http://192.168.1.254`)
-
-- Confirm IPv6 is active on the Bbox dashboard (Bouygues typically assigns a `/60` or `/56`; the Bbox delegates up to three `/64` slots to downstream routers).
-- **IPv4 DMZ**: Assign pfSense `WAN1` (`192.168.1.1`) to the Bbox DMZ with the IPv4 firewall disabled.
-- **DHCPv6 Server & Prefix Delegation**: Go to **Réglages avancés** → **DHCP • IPv6**:
-  - Enable **Annonce du serveur DHCPv6** (**ON** — required so the Bbox DHCPv6 server delegates a `/64` to pfSense `WAN1`).
-  - Under **Délégation de préfixe IPv6**, enable **`Auto`** mode (or add a static delegation entry binding prefix slot **`1`** to pfSense's `WAN1` MAC / `192.168.1.1` if return routing fails).
-- **IPv6 Firewall**: Go to **Réglages avancés** → **Pare-feu IPv6** and set the security level to **`Faible`** (DMZ is IPv4-only; pfSense acts as the stateful IPv6 firewall).
-
-#### 2. pfSense Configuration (Netgate 6100)
-
-- **Global settings (`System > Advanced > Networking`)**:
-  - Check **Allow IPv6**.
-  - Use a clean standard **DHCP6 DUID** (default `DUID-LLT` or `DUID-LL`).
-  - Check **Do not allow PD/Address release** to keep the delegated `/64` stable across reloads and avoid exhausting the Bbox's 3-slot lease pool.
-- **WAN1 (`Interfaces > WAN1`)**:
-  - Assigned directly to the untagged physical interface connected to the Bbox.
-  - **IPv4 Configuration Type**: `DHCP` (no custom options).
-  - **Reserved Networks**: Uncheck **Block private networks and loopback addresses** (`192.168.1.1` is RFC 1918).
-  - **IPv6 Configuration Type**: `DHCP6` (**Basic** mode).
-  - **DHCPv6 Prefix Delegation size**: `64`.
-  - Check **Send IPv6 prefix hint**.
-  - Check **Request only an IPv6 prefix** (`IA_PD` only — avoids `NoAddrsAvail` rejections on `IA_NA`).
-  - Leave **Do not wait for a RA** unchecked (check only if `dhcp6c` stalls waiting for a Bbox RA).
-- **Routing (`System > Routing > Gateways`)**:
-  - Pin **Default gateway IPv6** explicitly to **`WAN1_DHCP6`** (prevents dual-WAN `WAN2` LTE ambiguity).
-- **LAN1 (`Interfaces > LAN1`)**:
-  - **IPv6 Configuration Type**: `Track Interface`.
-  - **IPv6 Interface**: `WAN1`.
-  - **IPv6 Prefix ID**: `0` *(after saving `LAN1`, re-save and apply **`WAN1`** so pfSense writes `prefix-interface` into `/var/etc/dhcp6c_wan.conf`)*.
-- **Router Advertisement (`Services > Router Advertisement > LAN1`)**:
-  - **Router Mode**: `Unmanaged` (SLAAC).
-  - Check **Provide DNS Configuration via the RA Daemon** and leave DNS servers blank so `radvd` advertises pfSense's `LAN1` IPv6 address (Unbound) via RDNSS and `bds.home.arpa` via DNSSL.
-- **Firewall (`Firewall > Rules`)**:
-  - **`LAN1`**: Use a strict dual-stack (`IPv4+IPv6`) egress allowlist (`Source = LAN1 subnets`, `Gateway = Default`) with IoT WAN-block rules at the top and explicit router `(self)` protection — avoid a catch-all `IPv6 * allow-any` rule. See [docs/PFSENSE_SETUP.md](docs/PFSENSE_SETUP.md) for the full pfSense setup, firewall architecture, and IoT IPv6 containment guide.
-  - **`WAN1`**: Keep default deny-inbound active with `Block bogon networks` enabled (pfSense automatically passes link-local DHCPv6 UDP `546`/`547` and required ICMPv6 Neighbor Discovery). Only ICMPv4/ICMPv6 `echoreq` and WireGuard UDP `51820` (`IPv4+IPv6`) are permitted inbound.
-
-#### Troubleshooting Notes (Bbox)
-
-- **`LAN1` has no global IPv6 address & `radvd` is not listed in `Status > Services`**: Inspect `/var/etc/dhcp6c_wan.conf`; if `prefix-interface` is missing inside `id-assoc pd 0`, confirm `LAN1` `IPv6 Prefix ID` is `0`, save `LAN1`, then re-save/apply `WAN1`.
-- **`NoAddrsAvail` in `dhcp6c` logs**: Ensure **Request only an IPv6 prefix** is checked on `WAN1`.
-- **`NoPrefixAvail` in `dhcp6c` logs**: The Bbox's 3-slot `/64` delegation pool is full from repeated retries/DUID changes — reboot the Bbox.
-- **LAN1 gets a global IPv6 address, pings leave `WAN1`, but no replies return**: Confirm Bbox **Pare-feu IPv6** is `Faible`, then reboot the Bbox or bind prefix slot `1` statically to pfSense in the Bbox UI so the Bbox installs the return route to pfSense's `fe80::` link-local address.
-
-### Future Migration (Direct External ONT — Decommissioning the Bbox)
-
-#### 1. Obtaining an External ONT from Bouygues
-
-- Request an external ONT via **Bouygues support chat** (client portal / app).
-- The optical SFP transceiver inside a Bbox Wi-Fi 6 / 6E / 7 is passive and cannot be moved into pfSense.
-- Match the ONT to your line technology: **XGS-PON / Débit+** uses the 10G **Nokia XS-010X-Q** ONT; **GPON** lines use a GPON ONT.
-
-#### 2. pfSense Cutover Settings (`WAN1`)
-
-- **VLAN (`Interfaces > Assignments > VLANs`)**:
-  - Parent Interface: physical `WAN1` NIC.
-  - **VLAN Tag**: `100` (Description: `Bouygues Internet`).
-  - **VLAN Priority (CoS)**: `0` (set to `6` for DHCP if required by your local NRO).
-- **Interface Assignment (`Interfaces > WAN1`)**:
-  - Reassign `WAN1` to the `VLAN 100` interface.
-  - **MAC Address**: Clone the physical **Bbox MAC address** (printed on the Bbox label).
-  - **Reserved Networks**: Re-check **Block private networks and loopback addresses**.
-  - **IPv4 Configuration Type**: `DHCP` → Advanced **Send options**: `dhcp-class-identifier "BYGTELIAD"` (DHCP Option 60).
-  - **IPv6 Configuration Type**: `DHCP6` → **DHCPv6 Prefix Delegation size**: `60` (or `56` depending on line), check **Send IPv6 prefix hint** and **Request only an IPv6 prefix**.
-- **DUID (`System > Advanced > Networking`)**:
-  - Set **DHCP6 DUID** to **`DUID-LL`** using the **Bbox MAC address**.
-- **`LAN1` & Router Advertisements**: No changes required (`Track Interface` → `WAN1`, Prefix ID `0` continues working automatically, and additional VLANs can track Prefix IDs `1`–`F` once receiving `/60` or `/56`).
-
-## Flash Netgate
+Internal IPv4 addressing uses `10.92.64.0/22` (1,022 usable hosts, `10.92.64.1`–`10.92.67.254`) alongside a tracked IPv6 `/64` prefix on `LAN1` and a dedicated WireGuard subnet on `10.92.68.0/24`. Static leases are managed by Kea DHCP and automatically registered in Unbound under `*.bds.home.arpa`.
 
 ```
-login admin
-sudo diskutil unmountDisk /dev/rdisk4
-sudo dd if=/path/to/pfSense-plus-memstick-serial-23.05.1-RELEASE-amd64.img of=/dev/rdisk4 bs=4m status=progress
-sudo diskutil eject /dev/rdisk4
+10.92.64.0/22  bds.home.arpa (LAN1)
+├── 10.92.64.0/24   infrastructure
+│   ├── 10.92.64.1      router.bds.home.arpa         (Netgate 6100 / pfSense Plus)
+│   ├── 10.92.64.2      wifi.bds.home.arpa           (TP-Link Deco BE85)
+│   ├── 10.92.64.3      nas.bds.home.arpa            (Synology DS720+)
+│   ├── 10.92.64.5–.7   wifi-ext.bds.home.arpa       (Wi-Fi mesh satellite / extenders)
+│   └── 10.92.64.254    HAProxy Virtual IP           (Internal HTTPS reverse proxy)
+├── 10.92.65.0/24   humans (trusted user devices)
+│   ├── 10.92.65.1      troubleshootinator.bds.home.arpa
+│   └── 10.92.65.2      smartphone.bds.home.arpa
+├── 10.92.66.0/24   iot
+│   ├── 10.92.66.1      hue.bds.home.arpa
+│   ├── 10.92.66.2      phantomii-livingroom.bds.home.arpa
+│   ├── 10.92.66.4      smartplug-kitchen.bds.home.arpa
+│   ├── 10.92.66.5      hot-water-cylinder.bds.home.arpa
+│   ├── 10.92.66.6      nest-protect.bds.home.arpa
+│   ├── 10.92.66.7      tv.bds.home.arpa
+│   ├── 10.92.66.8      dyson-pure-hot-cool01.bds.home.arpa
+│   └── 10.92.66.9      apple-tv.bds.home.arpa
+└── 10.92.67.0/24   temporary / guest
+    └── 10.92.67.1–.10  Dynamic Kea DHCP pool
+
+10.92.68.0/24  WireGuard VPN (tun_wg0 / opt5)
+└── 10.92.68.1          VPN tunnel gateway
+
+Upstream management endpoints (WAN)
+├── 192.168.1.254       Bouygues Bbox UI (WAN1, temporary until external ONT)
+└── 192.168.5.1         lte.bds.home.arpa (Netgear LM1200 on WAN2)
 ```
+
+## Deployment
+
+### Prerequisites
+
+Before deploying on the Synology NAS, provision the untracked local secrets and environment files:
+
+- Copy [`homeassistant/secrets.yaml.dist`](homeassistant/secrets.yaml.dist) to `homeassistant/secrets.yaml` and populate your values.
+- Ensure host secret/config files exist on `/volume1/docker_datas/`:
+  - `/volume1/docker_datas/paperless/.env`
+  - `/volume1/docker_datas/anki/.env`
+  - `/volume1/docker_datas/radicale/users`
+
+### Deploy on Synology NAS
+
+Run as user `admin` on `nas.bds.home.arpa`:
+
+```sh
+git clone https://github.com/bdossantos/bds.home.arpa ~/Code/bds.home.arpa
+~/Code/bds.home.arpa/scripts/deploy
+```
+
+[`scripts/deploy`](scripts/deploy) pulls the latest repository changes, pulls pinned container images, reconciles the stack with `docker-compose up --remove-orphans -d`, syncs [`etc/prometheus/prometheus.yml`](etc/prometheus/prometheus.yml) to `/volume1/docker_datas/prometheus/`, and updates `~/Code/dockerfiles`.
+
+## Development & CI/CD
+
+### Local Validation
+
+```sh
+make install     # Install Python tooling (pre-commit, phue)
+make pre-commit  # Run pre-commit hooks across all files
+make test        # Run pre-commit, build the Home Assistant image, and run check_config
+```
+
+### Automation Pipelines
+
+- **CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))**: Runs `make install` and `make test` (pre-commit checks + Home Assistant Docker build + `homeassistant --script check_config`) on every push and pull request targeting `master`.
+- **CD ([`.github/workflows/cd.yml`](.github/workflows/cd.yml))**: Builds and pushes `bdossantos/home-assistant` (`latest`, `<version>`, and `<version>-<sha>`) to Docker Hub on pushes to `master`.
+- **Dependabot ([`.github/dependabot.yml`](.github/dependabot.yml))**: Weekly grouped updates for Docker images, Python dependencies, and GitHub Actions.
+
+## Repository Structure
+
+```
+.
+├── .github/                  # CI/CD workflows, Dependabot, repo conventions
+├── docs/                     # Network, pfSense, HomeKit, UI, and migration guides
+├── etc/prometheus/           # Prometheus scrape configuration
+├── homeassistant/            # Home Assistant configuration, automations, themes & Lovelace UI
+│   ├── automation/           # Presence, lighting, security, power, hot water & vacation rules
+│   ├── customize/            # Entity friendly names and icons
+│   ├── scene/                # HomeKit-compatible scenes
+│   ├── script/               # Morning routine, presence simulation, HomeKit scripts
+│   ├── themes/               # Custom Material Design light/dark themes
+│   ├── configuration.yaml    # Core Home Assistant & HomeKit configuration
+│   └── ui-lovelace.yaml      # YAML-mode Lovelace dashboard
+├── scripts/                  # Deployment and helper scripts (deploy, setup-hue, netdata)
+├── Dockerfile                # Multi-stage Home Assistant container image
+├── docker-compose.yml        # Full NAS service stack
+└── Makefile                  # Local install, lint, and test targets
+```
+
+## Documentation
+
+| Guide | Description |
+| --- | --- |
+| [pfSense Plus Setup & Hardening](docs/PFSENSE_SETUP.md) | Netgate 6100 dual-WAN failover, IPv6, Kea/Unbound/pfBlockerNG, HAProxy + ACME, WireGuard VPN, firewall hardening, and Netgate USB flashing |
+| [Bouygues Telecom Fiber with pfSense](docs/BOUYGUES_FIBER_PFSENSE.md) | Temporary Bbox IPv4 DMZ + IPv6 DHCPv6-PD setup, troubleshooting, and future external ONT (VLAN 100) migration |
+| [HomeKit Integration](docs/HOMEKIT_SETUP.md) | HomeKit bridge settings, exposed entities, scenes, iOS pairing, and debugging |
+| [Home Assistant Quick Start](docs/QUICK_START.md) | Walkthrough of Lovelace views, room controls, quick actions, and themes |
+| [UI/UX Documentation](docs/UI_IMPROVEMENTS.md) | Lovelace dashboard architecture, custom themes, and entity customization |
+| [Paperless-ngx: PostgreSQL to SQLite](docs/PAPERLESS_SQLITE_MIGRATION.md) | Offline export/import migration runbook, SQLite storage requirements, and rollback procedure |
+
+## License
+
+Released under the [MIT License](LICENCE).
