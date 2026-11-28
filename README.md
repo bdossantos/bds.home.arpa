@@ -108,10 +108,13 @@ See the upstream [exporter/importer documentation][paperless-backup].
 
 - 1 \* APC BE700G-FR Onduleur BACK-UPS ES 700VA / 405 W
 - 1 \* TP-Link Deco BE85
+- 1 \* TP-Link Deco BE65
 - 1 \* Module mini-GBiC SFP Multimode-Monomode/0.55-10km
 - 1 \* Netgate 6100
+- 1 \* Netgear LM1200 (4G LTE Backup Modem)
 - 1 \* Netgear GS308P-100PES Switch Gigabit Ethernet 8 Ports with 4 Ports PoE
 - 1 \* Netgear EAX15
+- 1 \* Philips Hue Bridge v2 (Wi-Fi)
 - 1 \* Synology DiskStation DS720+
 - 1 \* TP-Link MC220L RJ45 Gigabit Converter
 
@@ -141,33 +144,46 @@ See the upstream [exporter/importer documentation][paperless-backup].
        │(Bbox/ONT) │         │ (Backup)  │         │           │
        └───────────┘         └─────┬─────┘         └─────┬─────┘
                                    │                     │
-                             ┌─────▼─────┐         ┌─────▼─────┐
-                             │LTE Router │         │  Netgear  │
-                             │   (4G)    │         │  GS308P   │
-                             │  Backup   │         │  Switch   │
-                             └───────────┘         └─────┬─────┘
+                             ┌─────▼──────┐        ┌─────▼─────┐
+                             │  Netgear   │        │  Netgear  │
+                             │   LM1200   │        │  GS308P   │
+                             │ (4G LTE)   │        │  Switch   │
+                             └────────────┘        └─────┬─────┘
                                                          │
-                                  ┌──────────────────────┼──────────────────────┐
-                                  │                      │                      │
-                            ┌─────▼─────┐          ┌─────▼─────┐          ┌─────▼─────┐
-                            │ Ports 1-2 │          │  Port 3   │          │  Uplink   │
-                            │ Synology  │          │  Philips  │          │  TP-Link  │
-                            │  DS720+   │          │    Hue    │          │ Deco BE85 │
-                            │  NAS LAG  │          │  Bridge   │          │ (AP Mode) │
-                            └───────────┘          └───────────┘          └───────────┘
+                                         ┌───────────────┴───────────────┐
+                                         │                               │
+                                   ┌─────▼─────┐                   ┌─────▼─────┐
+                                   │ Ports 1-2 │                   │  Uplink   │
+                                   │ Synology  │                   │  TP-Link  │
+                                   │  DS720+   │                   │ Deco BE85 │
+                                   │  NAS LAG  │                   │ (AP Mode) │
+                                   └───────────┘                   └─────┬─────┘
+                                                                         │ (Wi-Fi)
+                                                       ┌─────────────────┴─────────────────┐
+                                                       │                                   │
+                                                 ┌─────▼──────┐                      ┌─────▼──────┐
+                                                 │  TP-Link   │                      │  Philips   │
+                                                 │ Deco BE65  │                      │ Hue Bridge │
+                                                 │ (Mesh Sat) │                      │     v2     │
+                                                 └────────────┘                      └────────────┘
 ```
 
 ### Network Components
 
 - **Bouygues Bbox Wi-Fi 6 / 6E / 7 (Temporary)** → **External ONT (Target)**: Terminates Bouygues fiber optic connection; temporarily provides IPv4 DMZ + IPv6 DHCPv6-PD to pfSense until replaced by an external ONT
-- **Netgate 6100** (pfSense Plus router):
+- **Netgate 6100** (pfSense Plus router — see [docs/PFSENSE_SETUP.md](docs/PFSENSE_SETUP.md) for full firewall, DNS, VPN, and HAProxy architecture):
   - **WAN1**: Primary internet connection (temporarily behind Bbox, future direct external ONT)
-  - **WAN2**: Backup internet connection via LTE router (4G)
+  - **WAN2**: Automatic 4G LTE failover via **Netgear LM1200**
   - **LAN1**: Single internal network (`10.92.64.0/22` + tracked IPv6 `/64`) connected to Netgear switch
+- **Netgear LM1200** (4G LTE Backup Modem):
+  - CAT 4 LTE (up to 150 Mbps down / 50 Mbps up), Nano-SIM slot, 2 × Gigabit Ethernet ports, 2 × TS-9 external antenna connectors, USB-C power
+  - Management UI at `http://192.168.5.1` (`lte.bds.home.arpa`)
+  - Connected to pfSense `WAN2` (`DHCP`, `Block bogons` enabled) as **Tier 5** failover in Gateway Group `WAN` (behind `WAN1` FTTH **Tier 1**, trigger `Member Down`, failover state killing enabled)
+  - Supports **Router Mode** (default, keeps `192.168.5.1` reachable with `Block private networks` unchecked on `WAN2`) or **Bridge Mode** (IP passthrough eliminating double-NAT; requires a `192.168.5.x` Virtual IP Alias on `WAN2` if you still want WebUI access)
 - **Netgear GS308P-100PES Switch**: 8-port Gigabit PoE switch
   - Ports 1-2: Synology DS720+ NAS (link aggregation for increased bandwidth and redundancy)
-  - Port 3: Philips Hue bridge
-  - TP-Link Deco BE85: Main WiFi mesh access point (AP mode)
+  - Uplink: TP-Link Deco BE85 main Wi-Fi mesh node (AP mode)
+- **TP-Link Deco BE85 + Deco BE65**: Wi-Fi 7 mesh system operating in AP mode (`BE85` as wired main node, `BE65` as satellite mesh node), serving wireless clients including the **Philips Hue Bridge v2** (connected over Wi-Fi rather than Ethernet)
 
 ## Network
 
@@ -246,8 +262,8 @@ Until an external ONT is installed, the Bbox (`192.168.1.254`) terminates the fi
   - **Router Mode**: `Unmanaged` (SLAAC).
   - Check **Provide DNS Configuration via the RA Daemon** and leave DNS servers blank so `radvd` advertises pfSense's `LAN1` IPv6 address (Unbound) via RDNSS and `bds.home.arpa` via DNSSL.
 - **Firewall (`Firewall > Rules`)**:
-  - **`LAN1`**: Ensure a dedicated `IPv6 *` allow-any rule is enabled (`Source = LAN1 subnets`, `Destination = Any`, `Gateway = Default` — keep it separate from any IPv4-only failover gateway group rule).
-  - **`WAN1`**: Keep default deny-inbound active (pfSense automatically passes link-local DHCPv6 UDP `546`/`547` and required ICMPv6 Neighbor Discovery).
+  - **`LAN1`**: Use a strict dual-stack (`IPv4+IPv6`) egress allowlist (`Source = LAN1 subnets`, `Gateway = Default`) with IoT WAN-block rules at the top and explicit router `(self)` protection — avoid a catch-all `IPv6 * allow-any` rule. See [docs/PFSENSE_SETUP.md](docs/PFSENSE_SETUP.md) for the full pfSense setup, firewall architecture, and IoT IPv6 containment guide.
+  - **`WAN1`**: Keep default deny-inbound active with `Block bogon networks` enabled (pfSense automatically passes link-local DHCPv6 UDP `546`/`547` and required ICMPv6 Neighbor Discovery). Only ICMPv4/ICMPv6 `echoreq` and WireGuard UDP `51820` (`IPv4+IPv6`) are permitted inbound.
 
 #### Troubleshooting Notes (Bbox)
 
