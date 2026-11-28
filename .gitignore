@@ -11,3 +11,5 @@ nest.conf
 phue*
 secrets.yaml
 snmp_generator/snmp_exporter
+config-router*.xml
+filter-config-router*.xml
