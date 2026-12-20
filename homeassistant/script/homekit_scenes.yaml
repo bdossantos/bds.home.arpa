@@ -14,7 +14,7 @@ homekit_good_morning:
         - light.lightstripkitchen1
       data:
         brightness_pct: 60
-        color_temp: 400  # Warm white for morning
+        color_temp_kelvin: 2500  # Warm white for morning
         transition: 30
     - delay: "00:00:05"
     - service: notify.all_smartphones
@@ -39,7 +39,7 @@ homekit_good_night:
         - light.bedroom3
       data:
         brightness_pct: 20
-        color_temp: 500  # Very warm for bedtime
+        color_temp_kelvin: 2000  # Very warm for bedtime
         transition: 15
     - service: media_player.turn_off
       entity_id: media_player.living_room
@@ -65,7 +65,7 @@ homekit_movie_time:
       entity_id: light.livingroom1
       data:
         brightness_pct: 15
-        color_temp: 500  # Warm dim light
+        color_temp_kelvin: 2000  # Warm dim light
         transition: 5
     - service: media_player.turn_on
       entity_id: media_player.living_room
@@ -129,7 +129,7 @@ homekit_candle_mode:
         - light.livingroom1
       data:
         brightness_pct: 25
-        color_temp: 500  # Very warm candle-like light
+        color_temp_kelvin: 2000  # Very warm candle-like light
         transition: 10
 
 homekit_energy_save:

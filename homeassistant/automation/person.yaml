@@ -10,7 +10,7 @@
       to: "home"
   action:
     - service: input_select.select_option
-      data_template:
+      data:
         entity_id: >
           {% if trigger.entity_id == 'person.benjamin' %}
             input_select.benjamin_status_dropdown
@@ -38,7 +38,7 @@
       to: "Just Arrived"
   action:
     - service: input_select.select_option
-      data_template:
+      data:
         entity_id: >
           {% if trigger.entity_id == 'input_select.benjamin_status_dropdown' %}
             input_select.benjamin_status_dropdown
@@ -54,7 +54,7 @@
       to: "not_home"
   action:
     - service: input_select.select_option
-      data_template:
+      data:
         entity_id: >
           {% if trigger.entity_id == 'person.benjamin' %}
             input_select.benjamin_status_dropdown
@@ -71,7 +71,7 @@
         minutes: 20
   action:
     - service: input_select.select_option
-      data_template:
+      data:
         entity_id: >
           {% if trigger.entity_id == 'input_select.benjamin_status_dropdown' %}
             input_select.benjamin_status_dropdown
@@ -88,7 +88,7 @@
         hours: 24
   action:
     - service: input_select.select_option
-      data_template:
+      data:
         entity_id: >
           {% if trigger.entity_id == 'input_select.benjamin_status_dropdown' %}
             input_select.benjamin_status_dropdown

@@ -8,12 +8,12 @@
     light.hall1:
       state: on
       brightness: 153
-      color_temp: 400
+      color_temp_kelvin: 2500
       transition: 30
     light.lightstripkitchen1:
       state: on
       brightness: 153
-      color_temp: 400
+      color_temp_kelvin: 2500
       transition: 30
 
 - name: "Good Night"
@@ -31,12 +31,12 @@
     light.bedroom2:
       state: on
       brightness: 51   # 20%
-      color_temp: 500  # Very warm
+      color_temp_kelvin: 2000  # Very warm
       transition: 15
     light.bedroom3:
       state: on
       brightness: 51
-      color_temp: 500
+      color_temp_kelvin: 2000
       transition: 15
     media_player.living_room:
       state: off
@@ -53,7 +53,7 @@
     light.livingroom1:
       state: on
       brightness: 38   # 15%
-      color_temp: 500  # Warm
+      color_temp_kelvin: 2000  # Warm
       transition: 5
     light.bedroom2:
       state: off
@@ -74,17 +74,17 @@
     light.bedroom2:
       state: on
       brightness: 64   # 25%
-      color_temp: 500
+      color_temp_kelvin: 2000
       transition: 10
     light.bedroom3:
       state: on
       brightness: 64
-      color_temp: 500
+      color_temp_kelvin: 2000
       transition: 10
     light.livingroom1:
       state: on
       brightness: 64
-      color_temp: 500
+      color_temp_kelvin: 2000
       transition: 10
 
 - name: "All Off"
