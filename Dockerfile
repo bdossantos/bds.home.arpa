@@ -1,4 +1,4 @@
-ARG VERSION=2026.9.1
+ARG VERSION=2026.12.3
 
 FROM python:3.14-trixie AS build
 
@@ -19,49 +19,49 @@ RUN set -eux \
   && apt-get install -y --no-install-recommends \
     build-essential=12.12 \
     cmake=3.31.6-2 \
-    libavcodec-dev=7:7.1.5-0+deb13u1 \
-    libavdevice-dev=7:7.1.5-0+deb13u1 \
-    libavfilter-dev=7:7.1.5-0+deb13u1 \
-    libavformat-dev=7:7.1.5-0+deb13u1 \
-    libavutil-dev=7:7.1.5-0+deb13u1 \
+    libavcodec-dev=7:7.1.6-0+deb13u1 \
+    libavdevice-dev=7:7.1.6-0+deb13u1 \
+    libavfilter-dev=7:7.1.6-0+deb13u1 \
+    libavformat-dev=7:7.1.6-0+deb13u1 \
+    libavutil-dev=7:7.1.6-0+deb13u1 \
     libbluetooth-dev=5.82-1.1 \
-    libcurl4-openssl-dev=8.14.1-2+deb13u4 \
-    libglib2.0-dev=2.84.4-3~deb13u3 \
-    libpq-dev=17.11-0+deb13u1 \
+    libcurl4-openssl-dev=8.14.1-2+deb13u7 \
+    libglib2.0-dev=2.84.4-3~deb13u5 \
+    libpq-dev=17.12-0+deb13u1 \
     libgmp-dev=2:6.3.0+dfsg-3 \
     libmpc-dev=1.3.1-1+b3 \
     libmpfr-dev=4.2.2-1 \
-    libswresample-dev=7:7.1.5-0+deb13u1 \
-    libswscale-dev=7:7.1.5-0+deb13u1 \
+    libswresample-dev=7:7.1.6-0+deb13u1 \
+    libswscale-dev=7:7.1.6-0+deb13u1 \
     libturbojpeg0=1:2.1.5-4 \
     libudev-dev=257.13-1~deb13u1 \
     libuv1-dev=1.50.0-2 \
     libxrandr-dev=2:1.5.4-1+b3 \
     sqlite3=3.46.1-7+deb13u2 \
     swig=4.3.0-1 \
-    zlib1g-dev=1:1.3.dfsg+really1.3.1-1+b1 \
+    zlib1g-dev=1:1.3.dfsg+really1.3.1-1+deb13u1 \
   && pip install \
     --no-cache-dir \
     --prefix="${PYTHONUSERBASE}" \
       aiodiscover==3.3.2 \
-      aioesphomeapi==45.3.1 \
+      aioesphomeapi==46.30.0 \
       cffi==2.0.0 \
       fnv-hash-fast==2.0.3 \
-      google-api-core==2.31.0 \
-      google-auth==2.55.0 \
+      google-api-core==2.46.2 \
+      google-auth==2.63.7 \
       google-cloud==0.34.0 \
-      grpcio==1.81.1 \
+      grpcio==1.83.1 \
       homeassistant=="${VERSION}" \
-      isal==1.8.0 \
-      numpy==2.4.6 \
-      Pillow==12.3.0 \
-      pip==26.1.2 \
-      PyTurboJPEG==2.2.0 \
-      psycopg2-binary==2.9.12 \
+      isal==1.9.1 \
+      numpy==2.3.2 \
+      Pillow==13.0.0 \
+      pip==26.3.1 \
+      PyTurboJPEG==1.8.3 \
+      psycopg2-binary==2.9.13 \
       pymicro-vad==1.0.1 \
       pyspeex-noise==1.0.2 \
-      wheel==0.47.0 \
-      zlib-ng==1.0.0 \
+      wheel==0.48.0 \
+      zlib-ng==1.1.0 \
   && apt-get clean \
   && rm -rf /var/lib/apt/lists/*
 
@@ -103,8 +103,8 @@ RUN set -eux \
   && apt-get install -y --no-install-recommends \
     bluetooth=5.82-1.1 \
     bluez=5.82-1.1 \
-    ca-certificates=20250419 \
-    ffmpeg=7:7.1.5-0+deb13u1 \
+    ca-certificates=20250419+deb13u1 \
+    ffmpeg=7:7.1.6-0+deb13u1 \
     iperf3=3.18-2+deb13u2 \
     iputils-ping=3:20240905-3 \
     libbluetooth3=5.82-1.1 \
@@ -112,9 +112,9 @@ RUN set -eux \
     libturbojpeg0=1:2.1.5-4 \
     net-tools=2.10-1.3 \
     nmap=7.95+dfsg-3 \
-    nut-client=2.8.1-5 \
+    nut-client=2.8.1-5+deb13u1 \
     sqlite3=3.46.1-7+deb13u2 \
-    zlib1g=1:1.3.dfsg+really1.3.1-1+b1 \
+    zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
   && apt-get autoremove -y \
   && apt-get clean \
   && apt-get autoclean \
