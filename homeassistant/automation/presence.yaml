@@ -55,6 +55,5 @@
     - service: script.turn_on
       entity_id: script.all_lights_off
     - service: notify.all_smartphones
-      data_template:
-        data:
-          message: Turn off presence simulation 🔇
+      data:
+        message: Turn off presence simulation 🔇
