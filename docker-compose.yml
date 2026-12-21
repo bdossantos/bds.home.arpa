@@ -97,8 +97,8 @@ services:
       - PAPERLESS_READ_CACHE_TTL=3600
       - PAPERLESS_REDIS=redis://paperless-broker:6379
       - PAPERLESS_TIKA_ENABLED=1
-      - PAPERLESS_TIKA_ENDPOINT=http://papereless-tika:9998
-      - PAPERLESS_TIKA_GOTENBERG_ENDPOINT=http://paperless-gotenberg:3001
+      - PAPERLESS_TIKA_ENDPOINT=http://paperless-tika:9998
+      - PAPERLESS_TIKA_GOTENBERG_ENDPOINT=http://paperless-gotenberg:3000
       - PAPERLESS_WEBSERVER_WORKERS=2
     env_file:
       - /volume1/docker_datas/paperless/.env
