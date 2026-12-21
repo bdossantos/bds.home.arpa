@@ -70,7 +70,7 @@ services:
       - monitoring
     restart: always
   paperless-ngx:
-    image: bdossantos/paperless-ngx:3.6.0-cdb6bdd@sha256:fc5ad70d13724bcad82f44f3c02e76ae0e5a510557594a46182097880ed7a4d9
+    image: bdossantos/paperless-ngx:3.6.0-2db2642@sha256:3cdc6f16164868a0b3f71370c6c5b01d7ac59f4b4f1b5c184cd75583e0fbeb06
     container_name: paperless
     depends_on:
       - paperless-broker
@@ -106,7 +106,7 @@ services:
       - paperless
     restart: always
   paperless-broker:
-    image: redis:8.12.2-trixie@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
+    image: redis:8.12.2-trixie@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a
     container_name: paperless-broker
     ports:
       - 6379:6379/tcp
@@ -136,7 +136,7 @@ services:
       - paperless
     restart: always
   anki:
-    image: bdossantos/anki:26.9.4-bec785c@sha256:1983bf6f0ec06bf01eb9e5503610d92abe78e8b3069c76d569c872de51595843
+    image: bdossantos/anki:26.9.4-2db2642@sha256:3592633db9f8e4be0842013c16b9bb16eeb9827b1c3630beb095f27ac3d4216c
     container_name: anki
     ports:
       - 8081:8080/tcp
@@ -150,7 +150,7 @@ services:
       - anki
     restart: always
   radicale:
-    image: bdossantos/radicale:3.9.3-bec785c@sha256:716b38b62e149d9fba6e4b09a2aa9e38f8310d9498754d65ae4fe3cce2d9087d
+    image: bdossantos/radicale:3.9.3-2db2642@sha256:69edb162e012e9484c8335bb7cd8eec8a27a4732d62d49c7e9232eb335b75636
     container_name: radicale
     volumes:
       - /etc/localtime:/etc/localtime:ro
