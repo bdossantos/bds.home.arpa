@@ -3,7 +3,7 @@ version: "3"
 
 services:
   home-assistant:
-    image: bdossantos/home-assistant:2026.9.1-a72868c@sha256:ed64212082a4e23748c35895df1105b2827b7bb6da0ef1069271e8bc41f5196f
+    image: bdossantos/home-assistant:2026.12.3-8fe9efe@sha256:f31c458da698ddb5519fdca28e935a298473e83b55eed941643f333fd29d5bbf
     container_name: home-assistant
     volumes:
       - /dev/bus/usb:/dev/bus/usb:ro
